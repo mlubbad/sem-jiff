@@ -279,7 +279,7 @@
    "moved 5-5 -> 4-4"
   ],
   "on": {
-   "DROP_UNTOUCHED_MOVE": [],
+   "DROP_UNTOUCHED_MOVE": ["moved 5-5 -> 4-4"],
    "IMPORT_NO_RENAME": []
   }
  }

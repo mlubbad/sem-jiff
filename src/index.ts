@@ -3,7 +3,7 @@ import { detectExtracted } from './extract.ts';
 import { DEFAULT_INLINE_OPTIONS, detectInlined } from './inline.ts';
 import { LANGUAGES, withTrees, type LanguageConfig } from './parse.ts';
 import type { LanguageId } from './languages.ts';
-import type { SemanticDiffFold, SemanticDiffLineRange, SemanticDiffOperation, SemanticDiffTextRange } from './pierre-types.ts';
+import type { SemanticDiffFold, SemanticDiffLinePair, SemanticDiffLineRange, SemanticDiffOperation, SemanticDiffTextRange } from './pierre-types.ts';
 import { detectStructure } from './structure.ts';
 import { uncoveredChanges } from './coverage.ts';
 import type { Node } from 'web-tree-sitter';
@@ -449,7 +449,7 @@ export async function semanticDiffFile(language: LanguageId, oldText: string, ne
     const inlined = run('inline-extract', () => [...detectInlined(a.rootNode, b.rootNode, oldText, cfg, inlineOptions), ...detectExtracted(a.rootNode, b.rootNode, newText, cfg, inlineOptions)], [], noInline);
     // Trial DUP_TIEBREAK: the structure pass breaks ties between duplicates by the line diff's unchanged lines.
     const keptLines = trial('DUP_TIEBREAK') ? unchangedLinePairs(alignedLineDiff(a.rootNode, b.rootNode, cfg, diffLines(oldText), diffLines(newText)), diffLines(oldText).length) : undefined;
-    const structure = run('structure', () => detectStructure(a.rootNode, b.rootNode, cfg, keptLines), { operations: [], folds: [], paired: [], wordsChanged: new Set<number>() });
+    const structure = run('structure', () => detectStructure(a.rootNode, b.rootNode, cfg, keptLines), { operations: [], folds: [], paired: [], wordsChanged: new Set<number>(), kept: new Map<number, number>() });
     const textDiff = computeTextDiff(oldText, newText, 0.4 * WORK_PER_SECOND);
     const text = run('text-moves', () => detectTextMoves(textDiff, oldText, newText), { operations: [], folds: [] });
     // A text move is redundant when every non-blank line it moves is already explained.
@@ -475,7 +475,9 @@ export async function semanticDiffFile(language: LanguageId, oldText: string, ne
     // boundary) the move would claim lines the patch shows as unchanged: drop it.
     const dOld = diffLines(oldText);
     const dNew = diffLines(newText);
-    const blocks = alignedLineDiff(a.rootNode, b.rootNode, cfg, dOld, dNew);
+    // Rule ANCHOR_KEPT: the line diff keeps in place exactly what the structure pass kept (renamed declarations
+    // included), so a move never claims lines the patch shows unchanged and a declaration kept is never re-added.
+    const blocks = alignedLineDiff(a.rootNode, b.rootNode, cfg, dOld, dNew, rule('ANCHOR_KEPT') ? structure.kept : undefined);
     const changed: Sides = { old: new Set(), new: new Set() };
     for (const bl of blocks) {
       if (bl.old) for (let l = bl.old.start; l <= bl.old.end; l++) changed.old.add(l);
@@ -510,10 +512,79 @@ export async function semanticDiffFile(language: LanguageId, oldText: string, ne
       });
     // The dropped move keeps its place in the list (folds refer to operations by index) but owns no line.
     for (const i of untouchedMoves) explainedOps[i] = { ...explainedOps[i]!, lines: { old: [], new: [] } };
-    const assigned = assignLines([...explainedOps, ...detectEdits(replacementsFromBlocks(blocks, oldText, newText), oldText, newText)]);
+    const plainEdits = detectEdits(replacementsFromBlocks(blocks, oldText, newText), oldText, newText);
+    const assigned = assignLines([...explainedOps, ...plainEdits]);
+    // A plain edit pairs its old and new lines word by word. One that lost a line to an earlier operation still pairs
+    // it (its spans keep the line), so the same old line would be in a move and in an edit, and the viewer draws the
+    // move broken (rule EDIT_WHOLE). Dropped: the safety net below marks the lines it still had as plain changes.
+    const lostLine = (op: SemanticDiffOperation, before: SemanticDiffOperation) =>
+      (['old', 'new'] as const).some((side) => op.lines[side].reduce((n, r) => n + r.end - r.start + 1, 0) !== before.lines[side].reduce((n, r) => n + r.end - r.start + 1, 0));
     // Drop operations left with nothing to show: semantic ones that lost every
     // line to an earlier pass (e.g. the same extract found from a second call
     // site), and plain edits that own only blank lines.
+    // Which operation owns each line after assignLines (the first to claim it).
+    const owner = { old: new Map<number, number>(), new: new Map<number, number>() };
+    assigned.forEach((op, i) => {
+      for (const side of ['old', 'new'] as const) for (const r of op.lines[side]) for (let n = r.start; n <= r.end; n++) if (!owner[side].has(n)) owner[side].set(n, i);
+    });
+    // Rule PAIRS_OWNED: an operation whose line pairs reach a line another operation owns would draw that line twice
+    // (the viewer lays out pairs, not just lines). A pair that maps line for line (a move, a reformat) is first cut
+    // down to the lines its operation still owns; an operation whose pairs still reach another's line is dropped, and
+    // the safety net below marks the lines it had as plain changes. Two extracts (or inlines) of one helper from two
+    // callers share the helper's lines by design: that sharing stays.
+    const pairLines = (p: SemanticDiffLinePair) => p.old.end - p.old.start === p.new.end - p.new.start;
+    const trimPairs = (op: SemanticDiffOperation, i: number): SemanticDiffOperation => {
+      const mine = (side: 'old' | 'new', n: number) => {
+        const o = owner[side].get(n);
+        return o === undefined || o === i;
+      };
+      let changedAny = false;
+      const spans = op.spans.map((sp) => {
+        if (!('linePairs' in sp) || !sp.linePairs?.length) return sp;
+        const pairs: SemanticDiffLinePair[] = [];
+        for (const p of sp.linePairs) {
+          if (!pairLines(p)) {
+            pairs.push(p);
+            continue;
+          }
+          let runStart = -1;
+          const len = p.old.end - p.old.start;
+          for (let k = 0; k <= len + 1; k++) {
+            const ok = k <= len && mine('old', p.old.start + k) && mine('new', p.new.start + k);
+            if (ok && runStart < 0) runStart = k;
+            if (!ok && runStart >= 0) {
+              pairs.push({ old: { start: p.old.start + runStart, end: p.old.start + k - 1 }, new: { start: p.new.start + runStart, end: p.new.start + k - 1 } });
+              runStart = -1;
+            }
+          }
+        }
+        if (pairs.length === sp.linePairs.length && pairs.every((p, k) => p.old.start === sp.linePairs![k]!.old.start && p.old.end === sp.linePairs![k]!.old.end)) return sp;
+        changedAny = true;
+        const x = sp as { old?: SemanticDiffTextRange[]; new?: SemanticDiffTextRange[] };
+        // A root span with one range per side follows its pairs.
+        const follow = sp.role === 'root' && x.old?.length === 1 && x.new?.length === 1 && pairs.length > 0;
+        const lineRange = (a: number, b: number): SemanticDiffTextRange => ({ start: { line: a, character: 0 }, end: { line: b + 1, character: 0 } });
+        return {
+          ...sp,
+          linePairs: pairs,
+          ...(follow ? { old: [lineRange(pairs[0]!.old.start, pairs.at(-1)!.old.end)], new: [lineRange(pairs[0]!.new.start, pairs.at(-1)!.new.end)] } : {}),
+        } as typeof sp;
+      });
+      return changedAny ? { ...op, spans } : op;
+    };
+    const SHARED_HELPER = new Set(['extractedFunction', 'inlinedFunction']);
+    const pairsReachOthers = (op: SemanticDiffOperation, i: number) =>
+      op.spans.some((sp) =>
+        ('linePairs' in sp ? (sp.linePairs ?? []) : []).some((p) =>
+          (['old', 'new'] as const).some((side) => {
+            for (let n = p[side].start; n <= p[side].end; n++) {
+              const o = owner[side].get(n);
+              if (o !== undefined && o !== i && !(SHARED_HELPER.has(op.type) && assigned[o]!.type === op.type)) return true;
+            }
+            return false;
+          })
+        )
+      );
     const finalIndex = new Map<number, number>();
     const operations: SemanticDiffOperation[] = [];
     assigned.forEach((op, i) => {
@@ -526,8 +597,12 @@ export async function semanticDiffFile(language: LanguageId, oldText: string, ne
           ? twoSided
             ? op.lines.old.length > 0 && op.lines.new.length > 0
             : op.lines.old.length + op.lines.new.length > 0
-          : ownsText(op, oldLines, newLines, inString);
+          : ownsText(op, oldLines, newLines, inString) && !(rule('EDIT_WHOLE') && op.type === 'edited' && lostLine(op, plainEdits[i - explainedOps.length]!));
       if (!keep || (op.type === 'movedWithEdit' && !alike(op, oldLines, newLines))) return;
+      if (rule('PAIRS_OWNED')) {
+        op = trimPairs(op, i);
+        if (pairsReachOthers(op, i)) return;
+      }
       // A claim the language holds back: the safety net below marks its lines as plain changes.
       if (rule('HOLD_BACK') && cfg.holdBack?.has(op.type)) return;
       // Formatting whose words changed (a docstring reworded, not just rewrapped) is an edit: its lines show as

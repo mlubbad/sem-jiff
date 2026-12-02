@@ -48,6 +48,11 @@ export interface StructureResult {
    * at the end, like a held-back claim, so every other pass sees the same operations either way.
    */
   wordsChanged: Set<number>;
+  /**
+   * Declarations paired and kept in place (not moved): old node start offset to new node start offset, at every level.
+   * The line diff anchors on exactly these (rule ANCHOR_KEPT), so the patch and the moves agree on what stayed.
+   */
+  kept: Map<number, number>;
 }
 
 function leaves(n: Node, cfg: LanguageConfig) {
@@ -427,6 +432,7 @@ export function detectStructure(oldRoot: Node, newRoot: Node, cfg: LanguageConfi
 
   // Moves: within each container, keep the longest run that stayed in order.
   const moved = new Set<Entity>();
+  const keptInPlace = new Map<number, number>();
   const byParent = new Map<string, Array<[Entity, Entity]>>();
   for (const p of pairs) if (p[0].parent === p[1].parent) byParent.set(p[0].parent, [...(byParent.get(p[0].parent) ?? []), p]);
   const holders = new Map<Entity, Entity>(pairs);
@@ -439,6 +445,7 @@ export function detectStructure(oldRoot: Node, newRoot: Node, cfg: LanguageConfi
     const starts = stay.map((i) => ordered[i]![1].decl.node.startIndex);
     const inOrder = longestInOrder(starts, keepWeights(starts, stay.map((i) => codeLines(ordered[i]![0].decl, cfg)), cfg.moveEditedFirst ? stay.map((i) => ordered[i]![0].text === ordered[i]![1].text) : undefined));
     const keep = new Set([...inOrder].map((k) => stay[k]!));
+    for (const i of keep) keptInPlace.set(ordered[i]![0].decl.node.startIndex, ordered[i]![1].decl.node.startIndex);
     ordered.forEach(([a, b], i) => {
       if (keep.has(i)) return;
       moved.add(a);
@@ -780,7 +787,7 @@ export function detectStructure(oldRoot: Node, newRoot: Node, cfg: LanguageConfi
   }
 
   const paired = pairs.map(([a]) => ({ start: docStart(a.decl.node, cfg), end: declEnd(a.decl) }));
-  return { operations, folds, paired, wordsChanged };
+  return { operations, folds, paired, wordsChanged, kept: keptInPlace };
 }
 
 const invisibles = (t: string) => (t.match(/[\u200b-\u200f\u2028\u2029\u2060\ufeff\u00ad]/g) ?? []).join('');

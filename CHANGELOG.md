@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.4
+
+A line is never claimed by two operations. Since 0.2.0, an operation that lost a line to an earlier one kept that line
+in its spans and line pairs, so a viewer that lays out pairs drew it twice: moved lines vanished, a new function was
+shown as an edit of an old one, and the viewer's connector code threw
+(`old lines … of a connector are not next to each other`). On the comparison set (3,953 changes, `harness/compare/`)
+280 changes had a line claimed twice in 0.2.3; in 0.2.4 none do, except two extracts of one helper from two callers,
+which share the helper's lines by design.
+
+- A plain edit that lost a line to an earlier operation is dropped; its other lines show as plain added or deleted
+  lines (rule `EDIT_WHOLE`).
+- A line-for-line pair (a move, a reformat) is cut down to the lines its operation still owns; an operation whose
+  pairs still reach another operation's line is dropped, its lines shown as plain changes (rule `PAIRS_OWNED`).
+- The line diff keeps in place exactly the declarations the move detection kept, renamed ones included, so a move
+  never claims lines the patch shows as unchanged, and an unchanged function next to a renamed one is not shown as
+  deleted and re-added (rule `ANCHOR_KEPT`).
+- `test/validate.ts` now checks every result for a line pair reaching another operation's line, and
+  `test/overlap.test.ts` keeps the four files that showed the problem.
+
+On the comparison set 0.2.4 gives 0.2.3's result on every number: lines explained and kept are the same in every
+change, and the changed lines differ in 5 changes only, by placement, not count.
+
 ## 0.2.3
 
 Back to 0.2.0's labels. 0.2.1 and 0.2.2 held back labels whose measured wrong rate could be above our 1-in-50 bar
