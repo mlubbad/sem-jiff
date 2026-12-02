@@ -15,6 +15,10 @@ Two safety fixes from the held4 blind set (110 projects, 11 languages). Both onl
 Also in the code, switched off: eleven trial rules (`SEMANTIC_TRY_*`) that were scored on the same blind set and did
 not pass. They change nothing unless switched on.
 
+Packaging: published to npm again (0.2.1 was not published; this version includes its changes). The declarations
+for `.` no longer import web-tree-sitter's types through the `symbol` types (now in `dist/symbol-types.d.ts`), so a
+consumer with `skipLibCheck` off again needs no `@types/emscripten`.
+
 ## 0.2.1
 
 Held back in Swift, Ruby and Kotlin: claims whose wrong rate, measured on a fresh blind set, could be above our
