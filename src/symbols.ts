@@ -5,27 +5,10 @@
 import type { Node } from 'web-tree-sitter';
 import type { Declaration, LanguageConfig } from './parse.ts';
 import type { SemanticDiffLineRange, SemanticDiffOperation, SemanticDiffTextRange } from './pierre-types.ts';
+import type { OperationSymbol, SemDiffOperation, SymbolKind } from './symbol-types.ts';
 import { functionsIn } from './syntax.ts';
 
-export type SymbolKind =
-  | 'function' | 'method' | 'constructor' | 'class' | 'interface' | 'enum' | 'struct'
-  | 'property' | 'field' | 'variable' | 'type' | 'module' | 'namespace' | 'import' | 'other';
-
-export interface OperationSymbol {
-  /** The declaration's own name as written, without class, receiver or namespace: "greet", not "Greeter.greet". */
-  name: string;
-  kind: SymbolKind;
-  /** renamed only: the name before (`name` is the name after). */
-  oldName?: string;
-  /**
-   * The enclosing declarations, outermost first, joined with "." ("Greeter", "User.Companion"). For a Kotlin
-   * extension function or property it is the receiver type; inside a Swift extension, the extended type.
-   */
-  container?: string;
-}
-
-/** An operation as semanticDiffFile returns it: Pierre's operation plus the optional symbol. */
-export type SemDiffOperation = SemanticDiffOperation & { symbol?: OperationSymbol };
+export type { OperationSymbol, SemDiffOperation, SymbolKind } from './symbol-types.ts';
 
 interface Decl {
   node: Node;

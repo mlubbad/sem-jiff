@@ -12,11 +12,12 @@ import { detectEdits, replacementsFromBlocks } from './edits.ts';
 import { alignedLineDiff, diffLines, toPatch, unchangedLinePairs } from './linediff.ts';
 import { computeTextDiff, WORK_PER_SECOND } from './textdiff.ts';
 import { detectTextMoves } from './textmoves.ts';
-import { attachSymbols, type SemDiffOperation } from './symbols.ts';
+import { attachSymbols } from './symbols.ts';
+import type { SemDiffOperation } from './symbol-types.ts';
 
 export type { SemanticDiffFold, SemanticDiffOperation } from './pierre-types.ts';
 export { languageForPath, type LanguageId } from './languages.ts';
-export type { OperationSymbol, SemDiffOperation, SymbolKind } from './symbols.ts';
+export type { OperationSymbol, SemDiffOperation, SymbolKind } from './symbol-types.ts';
 export { configure, type Candidate, type SemDiffSetup, type WasmSource } from './runtime.ts';
 export { reviewSummary, READ_KINDS, SKIM_KINDS, type ReviewSummary } from './summary.ts';
 import type { Candidate } from './runtime.ts';
