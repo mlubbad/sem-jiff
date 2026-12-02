@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.3
+
+Back to 0.2.0's labels. 0.2.1 and 0.2.2 held back labels whose measured wrong rate could be above our 1-in-50 bar
+(Swift, Ruby and Kotlin moves, renames, extracts and inlines; moved-with-edits in every language). Their lines
+showed as plain edits, and those versions saved less reading than 0.2.0: on the comparison set (3,953 changes,
+`harness/compare/`), known refactors went from 97% of lines saved to 90%, Ruby refactors from 83% to 13%, and
+everyday commits from 4% to 3%.
+
+- The hold-backs are now as in 0.2.0: moved-with-edits in Swift, Ruby and Kotlin, nothing else. On the comparison
+  set 0.2.3 gives exactly 0.2.0's result on every case (lines changed, explained and kept), so every number in
+  its report is 0.2.0's, with an injected one-line edit still shown in 99.9% of changes.
+- Kept from 0.2.1 and 0.2.2: `symbol` on each operation, and `reformatted` needing the same words (`REFORMAT_WORDS`,
+  the Python docstring fix).
+- The wrong rates measured for the labels shown again are in the 0.2.1 and 0.2.2 notes below. They come back
+  under the bar in a later version, not by hiding them.
+
 ## 0.2.2 (trust release)
 
 Two safety fixes from the held4 blind set (110 projects, 11 languages). Both only take claims away.
