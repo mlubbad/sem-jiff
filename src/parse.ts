@@ -678,8 +678,9 @@ function rubyVisibility(body: Node, before: number): string {
 const ruby: LanguageConfig = {
   id: 'ruby',
   wasm: 'tree-sitter-ruby/tree-sitter-ruby.wasm',
-  // held3 blind audit, wrong in n: moved 2/96, renamed 2/146, extract/inline 2/145 (bar 1 in 50).
-  holdBack: new Set(['movedWithEdit', 'moved', 'renamed', 'extractedFunction', 'inlinedFunction']),
+  // 0.2.3: back to 0.2.0's set, so no release saves less reading than 0.2.0. The held3 blind audit
+  // (wrong in n: moved 2/96, renamed 2/146, extract/inline 2/145) that 0.2.1 acted on is in the CHANGELOG.
+  holdBack: new Set(['movedWithEdit']),
   functionTypes: new Set(['method', 'singleton_method']),
   callTypes: new Set(['call', 'identifier']),
   blockTypes: RUBY_BLOCKS,
@@ -885,8 +886,8 @@ const kotlin: LanguageConfig = {
   identifierTypes: new Set(['identifier']),
   harmlessMissing: new Set(['_class_member_semi']),
   contextRuns: true,
-  // held3 blind audit, wrong in n: renamed 2/143, extract/inline 4/142 (bar 1 in 50); moved 0/138 stays.
-  holdBack: new Set(['movedWithEdit', 'renamed', 'extractedFunction', 'inlinedFunction']),
+  // 0.2.3: back to 0.2.0's set (see Ruby). held3 blind audit, wrong in n: renamed 2/143, extract/inline 4/142.
+  holdBack: new Set(['movedWithEdit']),
   declarationsIn: (container) => {
     const out: Declaration[] = [];
     for (const child of container.namedChildren) {
@@ -1092,8 +1093,8 @@ const swift: LanguageConfig = {
     return out;
   },
   // Moved-with-edits was wrong 2 times in 10 on the held-out sets: held back in v1, as in Ruby and Kotlin.
-  // held3 blind audit, wrong in n: moved 4/131, renamed 3/149, extract/inline 6/142 (bar 1 in 50).
-  holdBack: new Set(['movedWithEdit', 'moved', 'renamed', 'extractedFunction', 'inlinedFunction']),
+  // 0.2.3: back to 0.2.0's set (see Ruby). held3 blind audit, wrong in n: moved 4/131, renamed 3/149, extract/inline 6/142.
+  holdBack: new Set(['movedWithEdit']),
   moveEditedFirst: true,
   // A whole `#if` block or extension moved with its directives and doc comment keeps its move.
   contextRuns: true,
@@ -1195,13 +1196,6 @@ export const LANGUAGES: Record<LanguageId, LanguageConfig> = {
   swift,
 };
 
-/**
- * Claims held back in every language, on top of each language's own `holdBack`. movedWithEdit: on the held4 blind
- * set about 1 in 3 sampled claims paired two different functions or blocks as one moved-and-edited thing (Go about
- * 8%, Kotlin about 63%). Its lines show as plain edits until a pairing rule passes the bar.
- */
-const HELD_BACK_EVERYWHERE = ['movedWithEdit'];
-for (const cfg of Object.values(LANGUAGES)) cfg.holdBack = new Set([...(cfg.holdBack ?? []), ...HELD_BACK_EVERYWHERE]);
 
 
 let ready: Promise<void> | null = null;

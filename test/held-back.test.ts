@@ -1,6 +1,7 @@
-// 0.2.1 holds back the classes that failed the held3 blind audit (Swift, Ruby: moved, renamed, extract/inline;
-// Kotlin: renamed, extract/inline). As shipped they are never claimed; with the HOLD_BACK rule off (tests,
-// SEMANTIC_NO_HOLD_BACK=1 in the harness) the same trap cases still make them, so 0.3 can measure them again.
+// 0.2.3 is back to 0.2.0's labels: Swift, Ruby and Kotlin hold back movedWithEdit only, and the other languages
+// hold back nothing. (0.2.1 held back more in those three, and 0.2.2 held back movedWithEdit everywhere; both saved
+// less reading than 0.2.0, so 0.2.3 puts 0.2.0's labels back.) With the HOLD_BACK rule off (tests,
+// SEMANTIC_NO_HOLD_BACK=1 in the harness) nothing is held back.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,9 +11,9 @@ import { LANGUAGES, type LanguageId } from '../src/parse.ts';
 import { switchRulesOff } from '../src/runtime.ts';
 
 const HELD: Record<string, string[]> = {
-  swift: ['movedWithEdit', 'moved', 'renamed', 'extractedFunction', 'inlinedFunction'],
-  ruby: ['movedWithEdit', 'moved', 'renamed', 'extractedFunction', 'inlinedFunction'],
-  kotlin: ['movedWithEdit', 'renamed', 'extractedFunction', 'inlinedFunction'],
+  swift: ['movedWithEdit'],
+  ruby: ['movedWithEdit'],
+  kotlin: ['movedWithEdit'],
 };
 type Case = { id: string; language: LanguageId; old: string; new: string };
 const cases = (lang: string): Case[] => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'traps', `${lang}.json`), 'utf8'));
@@ -25,28 +26,20 @@ const types = async (c: Case, lifted: boolean) => {
   }
 };
 
-test('the held-back classes per language; every other language holds back movedWithEdit only (held4)', () => {
-  for (const [id, cfg] of Object.entries(LANGUAGES)) assert.deepEqual([...(cfg.holdBack ?? [])], HELD[id] ?? ['movedWithEdit'], id);
+test('the held-back classes per language, as in 0.2.0: movedWithEdit in Swift, Ruby and Kotlin, nothing elsewhere', () => {
+  for (const [id, cfg] of Object.entries(LANGUAGES)) assert.deepEqual([...(cfg.holdBack ?? [])], HELD[id] ?? [], id);
 });
 
 for (const lang of Object.keys(HELD)) {
-  test(`${lang} as shipped claims none of its held-back classes on its trap cases; lifted, the cases still make them`, async () => {
-    const held = new Set(HELD[lang]);
-    const seenLifted = new Set<string>();
+  test(`${lang} as shipped claims no movedWithEdit on its trap cases, and makes the classes 0.2.1 held back again`, async () => {
+    const seen = new Set<string>();
     for (const c of cases(lang)) {
       const shipped = await types(c, false);
-      assert.deepEqual(shipped.filter((t) => held.has(t)), [], c.id);
-      for (const t of await types(c, true)) if (held.has(t)) seenLifted.add(t);
+      assert.deepEqual(shipped.filter((t) => t === 'movedWithEdit'), [], c.id);
+      for (const t of shipped) seen.add(t);
     }
-    for (const t of held) if (t !== 'movedWithEdit') assert.ok(seenLifted.has(t), `${lang}: no trap case makes ${t} with the hold-back lifted`);
-  });
-
-  test(`${lang} as shipped asks no second opinion about a held-back extract or inline`, async () => {
-    let asked = 0;
-    for (const c of cases(lang)) {
-      await semanticDiffFile(c.language, c.old, c.new, c.id, { secondOpinion: async (cs) => ((asked += cs.length), cs.map(() => false)) });
-    }
-    assert.equal(asked, 0);
+    const back = lang === 'kotlin' ? ['renamed', 'extractedFunction'] : ['moved', 'renamed', 'extractedFunction'];
+    for (const t of back) assert.ok(seen.has(t), `${lang}: no trap case makes ${t} as shipped`);
   });
 }
 

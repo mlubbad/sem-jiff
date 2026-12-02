@@ -28,11 +28,11 @@ Example, rendered in Plannotator:<br/>
 It prefers saying nothing to saying something wrong: a missed change falls back to
 the plain diff, while a wrong label would mislead the reviewer.
 
-**Held back.** A fresh blind test on 30 new Swift, Ruby and Kotlin projects found some labels wrong more
-often than our 1-in-50 bar, so for now those lines show as plain edits:
-Swift and Ruby moves, renames and extracts; Kotlin renames and extracts.
-Since 0.2.2, "moved with edits" is held back in every language, and "reformatted" needs the same words,
-docstrings included. Numbers in [CHANGELOG.md](CHANGELOG.md). Each comes back once it passes the bar.
+**Labels as in 0.2.0.** 0.2.1 and 0.2.2 held back Swift, Ruby and Kotlin moves, renames and extracts, and
+"moved with edits" everywhere, after a blind test found some of them wrong 2 to 14 in 100 times. That cost too
+much: those versions saved less reading than 0.2.0. 0.2.3 shows them again; only "moved with edits" stays held
+back, in Swift, Ruby and Kotlin, as in 0.2.0. "Reformatted" still needs the same words, docstrings included
+(0.2.2's fix). The measured wrong rates are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
