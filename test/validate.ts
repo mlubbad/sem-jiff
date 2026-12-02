@@ -34,5 +34,21 @@ export function brokenRules(oldText: string, newText: string, r: SemanticFileDif
       }
     }
   });
+  // A line pair reaches only lines its own operation owns, or lines no operation owns (unchanged context): the viewer
+  // lays out pairs, so a pair reaching another operation's line draws that line twice (a viewer crash, test/overlap.test.ts).
+  r.semanticOperations.forEach((op, i) => {
+    for (const span of op.spans) {
+      for (const p of ('linePairs' in span ? (span.linePairs ?? []) : [])) {
+        for (const side of ['old', 'new'] as const) {
+          for (let n = p[side].start; n <= p[side].end; n++) {
+            const o = owner[side].get(n);
+            // Two extracts (or inlines) of one helper from two callers share the helper's lines by design.
+            const shared = (op.type === 'extractedFunction' || op.type === 'inlinedFunction') && r.semanticOperations[o!]?.type === op.type;
+            if (o !== undefined && o !== i && !shared) out.push(`op ${i} (${op.type}) pairs ${side} line ${n}, owned by op ${o}`);
+          }
+        }
+      }
+    }
+  });
   return [...new Set(out)];
 }

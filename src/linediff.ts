@@ -27,7 +27,24 @@ interface Region {
   newEnd: number;
 }
 
-function anchors(oldContainer: Node, newContainer: Node, cfg: LanguageConfig): Array<{ a: Node; b: Node; members?: [Node, Node] }> {
+function anchors(oldContainer: Node, newContainer: Node, cfg: LanguageConfig, kept?: Map<number, number>): Array<{ a: Node; b: Node; members?: [Node, Node] }> {
+  if (kept) {
+    // The structure pass's own choice of what stayed in place (rule ANCHOR_KEPT), renamed declarations included.
+    const newAt = new Map(cfg.declarationsIn(newContainer).map((d) => [d.node.startIndex, d]));
+    const pairs = cfg
+      .declarationsIn(oldContainer)
+      .flatMap((a) => {
+        const b = kept.has(a.node.startIndex) ? newAt.get(kept.get(a.node.startIndex)!) : undefined;
+        return b ? [{ a, b }] : [];
+      })
+      .sort((x, y) => x.a.node.startIndex - y.a.node.startIndex);
+    const seq = pairs.map((p) => p.b.node.startIndex);
+    const keep = [...longestInOrder(seq, keepWeights(seq, pairs.map((p) => codeLines(p.a, cfg))))].sort((x, y) => x - y);
+    return keep.map((i) => {
+      const { a, b } = pairs[i]!;
+      return { a: a.node, b: b.node, ...(a.members && b.members ? { members: [a.members, b.members] as [Node, Node] } : {}) };
+    });
+  }
   const keyed = (container: Node) => {
     const seen = new Map<string, number>();
     return cfg.declarationsIn(container).map((d) => {
@@ -82,7 +99,7 @@ function commentStart(n: Node, cfg: LanguageConfig): number {
   return line;
 }
 
-export function alignedLineDiff(oldRoot: Node, newRoot: Node, cfg: LanguageConfig, oldLines: string[], newLines: string[]): ChangeBlock[] {
+export function alignedLineDiff(oldRoot: Node, newRoot: Node, cfg: LanguageConfig, oldLines: string[], newLines: string[], kept?: Map<number, number>): ChangeBlock[] {
   const blocks: ChangeBlock[] = [];
 
   /** Free diff of a region (1-based inclusive lines; may be empty). */
@@ -117,7 +134,7 @@ export function alignedLineDiff(oldRoot: Node, newRoot: Node, cfg: LanguageConfi
 
   /** Diff a region, anchoring on declarations paired inside `containers`. */
   const anchored = (r: Region, containers: [Node, Node] | null) => {
-    const pairs = containers ? anchors(containers[0], containers[1], cfg) : [];
+    const pairs = containers ? anchors(containers[0], containers[1], cfg, kept) : [];
     let o = r.oldStart;
     let n = r.newStart;
     for (const p of pairs) {
