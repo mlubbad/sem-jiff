@@ -53,6 +53,7 @@ test('a second-opinion extract spans the lost block, old 5-6 to the helper body 
   assert.equal(ex.decidedBy, 'secondOpinion');
   const body = ex.spans.find((s) => s.role === 'body')!;
   assert.equal(body.old?.length, 1);
+  assert.ok('linePairs' in body);
   assert.deepEqual(body.linePairs, [{ old: { start: 5, end: 6 }, new: { start: 10, end: 11 } }]);
   // The return line was edited in place: it stays its own edit, not part of the moved block.
   assert.ok(r.semanticOperations.some((o) => o.type === 'edited' && o.lines.old.some((l) => l.start === 7)));
